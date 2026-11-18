@@ -72,6 +72,23 @@ class ActiveSupport::TestCase
       .merge("blocks" => [ { "id" => "b-1", "type" => "item", "settings" => [ { "id" => "text", "value" => "One" } ] } ])
   end
 
+  # An image in Maglev's library, with its file (red.png or blue.png from test/fixtures/files).
+  # The file is uploaded first: in a test's transaction, Maglev's after_commit (which reads the
+  # file's metadata) would run before Active Storage uploads an attached IO.
+  def create_asset(fixture, filename: fixture)
+    blob = ActiveStorage::Blob.create_and_upload!(io: file_fixture(fixture).open, filename:, content_type: "image/png")
+    Maglev::Asset.create!(file: blob).reload
+  end
+
+  # The site's home page uses the asset in its hero, by its URL (as the image picker saves it)
+  def use_asset_in_home_page(asset)
+    page = Maglev::Page.home.first
+    sections = page.sections_translations.deep_dup
+    image = sections["en"][0]["settings"].find { |setting| setting["id"] == "image" }
+    image["value"] = { "id" => asset.id, "url" => "/maglev/assets/#{asset.to_param}", "filename" => asset.filename }
+    page.update!(sections_translations: sections)
+  end
+
   # Every row of Maglev's content tables, as stored
   def maglev_content
     MaglevSnapshots::Configuration::CORE_MODELS.map(&:constantize).to_h do |model|

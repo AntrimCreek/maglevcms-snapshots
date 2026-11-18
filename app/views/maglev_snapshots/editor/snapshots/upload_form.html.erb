@@ -13,7 +13,7 @@
 
     <div class="flex flex-col gap-2">
       <%= f.label :file, t("maglev_snapshots.editor.upload.file"), class: "block font-semibold text-gray-800" %>
-      <%= f.file_field :file, accept: ".json,.gz,application/json,application/gzip", required: true, class: "maglev-snapshots-file-input" %>
+      <%= f.file_field :file, accept: ".json,.gz,.tar.gz,application/json,application/gzip", required: true, class: "maglev-snapshots-file-input" %>
       <p class="text-xs text-gray-500">
         <%= t("maglev_snapshots.editor.upload.max_size", size: MaglevSnapshots::SnapshotFile.human_size(MaglevSnapshots.config.max_upload_size)) %>
       </p>

@@ -42,8 +42,8 @@ module MaglevSnapshots
     # can be given before the classes load. after_import is called once an import that
     # restored these tables is committed: an import skips the models' callbacks, so it's
     # the place to clear a cache.
-    def register(name, models:, after_import: nil)
-      config.register(name, models:, after_import:)
+    def register(name, models:, after_import: nil, attachment: nil)
+      config.register(name, models:, after_import:, attachment:)
     end
 
     def components

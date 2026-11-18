@@ -11,7 +11,8 @@
           <% item.with_title_content file.name %>
           <% item.with_sub_title_content(
             t("maglev_snapshots.editor.index.summary",
-              kind: t("maglev_snapshots.editor.kinds.#{file.kind}"),
+              kind: t("maglev_snapshots.editor.kinds.#{file.kind}") +
+                    (file.images? ? t("maglev_snapshots.editor.index.with_images") : ""),
               size: file.human_size,
               time: t("maglev_snapshots.editor.index.ago", time: time_ago_in_words(file.mtime)))
           ) %>

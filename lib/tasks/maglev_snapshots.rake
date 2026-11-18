@@ -6,9 +6,10 @@ namespace :maglev_snapshots do
     abort e.message
   end
 
-  desc "Saves the Maglev site's content to a snapshot (FILE=path, default storage/maglev_snapshots/maglev-<time>.json; .gz to compress)"
+  desc "Saves the Maglev site's content to a snapshot (FILE=path, default storage/maglev_snapshots/maglev-<time>.json; " \
+       ".gz to compress; IMAGES=1 to add the image library, files included, as a .tar.gz)"
   task export: :environment do
-    run.call { MaglevSnapshots::Tasks.export(file: ENV["FILE"]) }
+    run.call { MaglevSnapshots::Tasks.export(file: ENV["FILE"], images: ENV["IMAGES"] == "1") }
   end
 
   desc "Shows what a snapshot holds and whether this app can import it (FILE=path)"

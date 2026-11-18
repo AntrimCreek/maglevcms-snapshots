@@ -11,14 +11,17 @@ en:
         maglev_pages: Pages
         maglev_page_paths: Page paths
         maglev_sections_content_stores: Published sections
+        maglev_assets: Images
       index:
         title: Snapshots
-        description: Copies of the site's content (pages and sections, not images) to download, or to restore here or on another copy of the site.
+        description: Copies of the site's content (pages and sections, and the images if you like) to download, or to restore here or on another copy of the site.
         empty: No snapshots yet.
         summary: "%{kind} · %{size} · %{time}"
         ago: "%{time} ago"
         upload: Upload…
         create: Save a snapshot now
+        create_with_images: Save with images
+        with_images: " with images"
         creating: Saving…
         restore_off: Restoring from the editor is turned off for this site (config.restore_from_editor).
       actions:
@@ -28,7 +31,7 @@ en:
         confirm_delete: Delete %{name}? It can't be undone.
       upload:
         title: Upload a snapshot
-        intro: A snapshot file downloaded from this site or another copy of it (.json or .json.gz).
+        intro: A snapshot file downloaded from this site or another copy of it (.json, .json.gz, or .tar.gz with images).
         next_step: Nothing changes yet. Next you'll see what the snapshot holds, before restoring it.
         next_step_no_restore: It's added to the list of snapshots.
         file: Snapshot file
@@ -44,6 +47,7 @@ en:
         site: Site
         in_snapshot: In the snapshot
         on_site: On the site now
+        image_files: Image files
         problems: This snapshot doesn't fit this site
         rewrite: Replace text (optional)
         rewrite_hint: Changes text everywhere in the content, e.g. the production address in image and link URLs.

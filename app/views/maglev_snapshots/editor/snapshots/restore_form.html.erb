@@ -40,6 +40,13 @@
             </tr>
           <% end %>
         <% end %>
+        <% if snapshot.files? %>
+          <tr>
+            <td><%= t("maglev_snapshots.editor.restore.image_files") %></td>
+            <td><%= snapshot.files.size %> (<%= MaglevSnapshots::SnapshotFile.human_size(snapshot.files_size) %>)</td>
+            <td></td>
+          </tr>
+        <% end %>
       </tbody>
     </table>
 

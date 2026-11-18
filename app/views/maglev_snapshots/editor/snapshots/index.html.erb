@@ -19,6 +19,12 @@
         <%= link_to t("maglev_snapshots.editor.index.upload"),
               upload_editor_maglev_snapshots_snapshots_path(maglev_editing_route_context),
               class: maglev_button_classes(color: :secondary), data: { turbo_frame: "_top" } %>
+        <% if Maglev.config.uploader == :active_storage %>
+          <%= button_to t("maglev_snapshots.editor.index.create_with_images"),
+                editor_maglev_snapshots_snapshots_path(maglev_editing_route_context),
+                params: { images: "1" }, class: maglev_button_classes(color: :secondary),
+                data: { turbo_frame: "_top", turbo_submits_with: t("maglev_snapshots.editor.index.creating") } %>
+        <% end %>
       </div>
       <%= button_to t("maglev_snapshots.editor.index.create"),
             editor_maglev_snapshots_snapshots_path(maglev_editing_route_context),

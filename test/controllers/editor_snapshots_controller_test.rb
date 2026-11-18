@@ -47,6 +47,40 @@ module MaglevSnapshots
       assert_match "Saved the snapshot #{file.name}", response.body
     end
 
+    test "saves a snapshot with images" do
+      create_asset("red.png")
+
+      post maglev.editor_maglev_snapshots_snapshots_path(**@context), params: { images: "1" }
+      file = SnapshotFile.all.sole
+      assert file.images?
+      assert_equal 1, file.snapshot.files.size
+
+      get maglev.editor_maglev_snapshots_snapshots_path(**@context)
+      assert_select "[data-maglev-snapshots-list]", text: /Snapshot with images/
+      get maglev.restore_editor_maglev_snapshots_snapshot_path(file, **@context)
+      assert_select "[data-maglev-snapshots-counts] tr", text: /Images\s*1\s*1/
+      assert_select "[data-maglev-snapshots-counts] tr", text: /Image files\s*1 \(478 Bytes\)/
+    end
+
+    test "restored images are served at the URLs the pages use" do
+      red = create_asset("red.png")
+      use_asset_in_home_page(red)
+      MaglevSnapshots.export(images: true).write(@snapshots_dir.join("site.tar.gz"))
+      Maglev::Asset.find_each(&:destroy!)
+      ActiveStorage::Blob.find_each(&:purge)
+      blue = create_asset("blue.png")
+      assert_equal blue.id, red.id + 1
+
+      post maglev.restore_editor_maglev_snapshots_snapshot_path("site.tar.gz", **@context), params: { confirm: "1" }
+      assert_response :see_other
+
+      get "/maglev/assets/#{red.to_param}"
+      assert_response :success
+      assert_equal file_fixture("red.png").binread, response.body.b
+      get "/maglev/assets/#{blue.to_param}"
+      assert_response :not_found
+    end
+
     test "downloads a snapshot" do
       path = save("site.json.gz")
 

@@ -16,10 +16,13 @@ module MaglevSnapshots
         @snapshot_files = SnapshotFile.all
       end
 
-      # POST: saves the content as it is now
+      # POST [images=1]: saves the content as it is now, with the image library if asked
       def create
-        path = MaglevSnapshots.export.write(SnapshotFile.new_path("maglev"))
+        snapshot = MaglevSnapshots.export(images: params[:images] == "1")
+        path = snapshot.write(SnapshotFile.new_path("maglev", extension: snapshot.files? ? ".tar.gz" : ".json"))
         redirect_to index_path, notice: flash_t(:created, name: path.basename.to_s), status: :see_other
+      rescue MaglevSnapshots::Error => e
+        redirect_to index_path, alert: e.message, status: :see_other
       end
 
       def download
@@ -58,6 +61,9 @@ module MaglevSnapshots
         redirect_to restored_site_index_path, notice:, status: :see_other
       rescue IncompatibleSnapshot
         @error = t("maglev_snapshots.editor.restore.incompatible")
+        render :restore_form, status: :unprocessable_content
+      rescue InvalidSnapshot => e # e.g. a damaged image file, found before anything changed
+        @error = e.message
         render :restore_form, status: :unprocessable_content
       end
 

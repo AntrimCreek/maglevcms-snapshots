@@ -3,6 +3,11 @@ module MaglevSnapshots
   # transaction: each component's tables are emptied, then refilled with the snapshot's rows,
   # ids included. A component the snapshot doesn't have is left as is.
   #
+  # A snapshot with images (an archive) also restores the image library's files: each is
+  # uploaded to this app's Active Storage service before anything else changes (or reused, if
+  # a file with the same checksum is already there), then attached in the transaction. Files
+  # are never deleted: the ones the import detaches stay in storage, unattached.
+  #
   #   MaglevSnapshots::Importer.new(snapshot, rewrite: { "https://www.example.com" => "https://staging.example.com" }).call
   #
   # rewrite: replaces text in every string value (image and link URLs, mostly)
@@ -35,6 +40,9 @@ module MaglevSnapshots
                       "which the snapshot's content uses"
         end
       end
+      if @snapshot.files? && Maglev.config.uploader != :active_storage
+        problems << "The snapshot has images, but this app doesn't use Maglev's Active Storage uploader"
+      end
       if @snapshot.components.keys.none? { |name| component(name) }
         problems << "The snapshot has none of this app's components (#{@components.map(&:name).join(', ')})"
       end
@@ -58,7 +66,11 @@ module MaglevSnapshots
       @components.each do |component|
         next if @snapshot.components.key?(component.name)
 
-        warnings << "The snapshot has no #{component.name} content, so this app's is left as is"
+        warnings << if component.attachment?
+          "The snapshot was saved without #{component.name}, so this app's are left as is"
+        else
+          "The snapshot has no #{component.name} content, so this app's is left as is"
+        end
       end
       each_table do |_component, model, rows|
         unknown = rows.flat_map(&:keys).uniq - model.column_names
@@ -74,11 +86,13 @@ module MaglevSnapshots
       raise IncompatibleSnapshot, problems if problems.any? && !@force
 
       backup_path = write_backup if @backup
+      blob_ids = upload_files
       ActiveRecord::Base.transaction do
         tables = []
         each_table { |_component, model, rows| tables << [ model, rows ] }
         tables.reverse_each { |model, _| model.unscoped.delete_all }
         tables.each { |model, rows| insert(model, rows) }
+        attach_files(blob_ids)
       end
       reset_primary_key_sequences
       imported_components.each { |component| component.after_import&.call }
@@ -151,10 +165,76 @@ module MaglevSnapshots
       end
     end
 
+    # The content about to be replaced: with its images when the snapshot replaces those too
     def write_backup
-      path = Exporter.new(components: @components).call.write(SnapshotFile.new_path("pre-import"))
+      images = imported_components.any?(&:attachment?)
+      snapshot = Exporter.new(components: @components, images:).call
+      path = snapshot.write(SnapshotFile.new_path("pre-import", extension: snapshot.files? ? ".tar.gz" : ".json"))
       SnapshotFile.prune_backups
       path
+    end
+
+    # The snapshot's files this import restores (those of the components with an attachment
+    # it imports), keyed by record type and attachment name
+    def restored_files
+      return @restored_files if defined?(@restored_files)
+
+      kinds = imported_components.select(&:attachment?).flat_map do |component|
+        component.models.map { |model| [ model.polymorphic_name, component.attachment ] }
+      end
+      @restored_files = @snapshot.files.select { |file| kinds.include?([ file["record_type"], file["name"] ]) }
+    end
+
+    # Uploads the files to this app's storage, before the transaction (an upload can be slow,
+    # and a missing or corrupt file stops the import before anything changes).
+    # Returns { path in the archive => blob id }.
+    def upload_files
+      wanted = restored_files.index_by { |file| file["path"] }
+      return {} if wanted.empty?
+
+      service_name = ActiveStorage::Blob.service.name
+      blob_ids = {}
+      @snapshot.each_file do |file, io|
+        next unless wanted.key?(file["path"])
+
+        blob = ActiveStorage::Blob.find_by(checksum: file["checksum"], byte_size: file["byte_size"], service_name:)
+        blob ||= upload_blob(file, io)
+        blob_ids[file["path"]] = blob.id
+      end
+      blob_ids
+    end
+
+    def upload_blob(file, io)
+      Tempfile.create([ "maglev-snapshot", File.extname(file["filename"]) ], binmode: true) do |tempfile|
+        IO.copy_stream(io, tempfile)
+        tempfile.rewind
+        blob = ActiveStorage::Blob.create_and_upload!(
+          io: tempfile, filename: file["filename"], content_type: file["content_type"],
+          metadata: file["metadata"] || {}, identify: false
+        )
+        next blob if blob.checksum == file["checksum"]
+
+        blob.purge
+        raise InvalidSnapshot, "#{file['path']} is damaged: its checksum doesn't match the snapshot's"
+      end
+    end
+
+    # Points the restored records at their files: their old attachments are removed (the files
+    # stay in storage), the snapshot's are added
+    def attach_files(blob_ids)
+      imported_components.select(&:attachment?).each do |component|
+        component.models.each do |model|
+          ActiveStorage::Attachment.where(record_type: model.polymorphic_name, name: component.attachment).delete_all
+        end
+      end
+      return if restored_files.empty?
+
+      now = Time.current
+      rows = restored_files.map do |file|
+        { name: file["name"], record_type: file["record_type"], record_id: file["record_id"],
+          blob_id: blob_ids.fetch(file["path"]), created_at: now }
+      end
+      ActiveStorage::Attachment.insert_all!(rows)
     end
 
     def minor(version)

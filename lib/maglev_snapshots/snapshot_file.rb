@@ -3,7 +3,7 @@ module MaglevSnapshots
   # the editor, uploaded in the editor, or an automatic backup made before an import.
   # Files are only ever looked up by a plain name inside the directory, never by a path.
   class SnapshotFile
-    NAME_FORMAT = /\A[\w-][\w.-]*\.json(\.gz)?\z/
+    NAME_FORMAT = /\A[\w-][\w.-]*\.(json|json\.gz|tar\.gz)\z/
     KINDS = { "pre-import-" => :backup, "uploaded-" => :upload }.freeze
     # A gzipped upload may unzip to this many times config.max_upload_size
     MAX_UNZIP_RATIO = 10
@@ -47,7 +47,9 @@ module MaglevSnapshots
       end
 
       # Saves an uploaded file (an ActionDispatch::Http::UploadedFile, or any IO with a
-      # size and an original_filename), once it's checked to be a snapshot
+      # size and an original_filename), once it's checked to be a snapshot (an archive is
+      # read through, to check it has all its files). It's copied to a hidden file first, which
+      # the list skips.
       def store_upload(upload)
         raise InvalidSnapshot, "Choose a snapshot file" if upload.blank?
 
@@ -56,14 +58,16 @@ module MaglevSnapshots
           raise InvalidSnapshot, "The file is too big (#{human_size(upload.size)}, at most #{human_size(max_size)})"
         end
 
-        raw = upload.read.b
-        Snapshot.load(raw, max_size: max_size * MAX_UNZIP_RATIO, source: "The file")
+        directory.mkpath
+        incoming = directory.join(".upload-#{SecureRandom.hex(8)}")
+        IO.copy_stream(upload, incoming.to_s)
+        Snapshot.read(incoming, max_size: max_size * MAX_UNZIP_RATIO, source: "The file")
 
-        gzipped = raw.start_with?(Snapshot::GZIP_MAGIC)
-        path = new_path("uploaded", label: upload_label(upload), extension: gzipped ? ".json.gz" : ".json")
-        path.dirname.mkpath
-        path.binwrite(raw)
+        path = new_path("uploaded", label: upload_label(upload), extension: extension_of(incoming))
+        incoming.rename(path)
         new(path)
+      ensure
+        incoming&.delete if incoming&.exist?
       end
 
       # Deletes the oldest automatic backups past keep (config.keep_backups; nil keeps them all).
@@ -80,10 +84,16 @@ module MaglevSnapshots
 
       private
 
+      def extension_of(path)
+        return ".tar.gz" if Snapshot.archive?(path)
+
+        File.binread(path, 2) == Snapshot::GZIP_MAGIC ? ".json.gz" : ".json"
+      end
+
       # The uploaded file's own name, reduced to safe characters: "prod site.json.gz" is "prod-site"
       def upload_label(upload)
         name = upload.respond_to?(:original_filename) ? upload.original_filename.to_s : ""
-        File.basename(name).sub(/\.json(\.gz)?\z/i, "").gsub(/[^\w-]+/, "-").gsub(/\A-+|-+\z/, "").first(40)
+        File.basename(name).sub(/\.(json|json\.gz|tar\.gz)\z/i, "").gsub(/[^\w-]+/, "-").gsub(/\A-+|-+\z/, "").first(40)
       end
     end
 
@@ -127,6 +137,11 @@ module MaglevSnapshots
 
     def readable?
       snapshot.present?
+    end
+
+    # Whether it's an archive, with images (by its name: no need to open it)
+    def images?
+      name.end_with?(".tar.gz")
     end
 
     def destroy

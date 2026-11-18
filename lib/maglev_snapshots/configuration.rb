@@ -1,6 +1,8 @@
 module MaglevSnapshots
   class Configuration
     CORE_MODELS = %w[Maglev::Site Maglev::Page Maglev::PagePath Maglev::SectionsContentStore].freeze
+    # The image library: the rows, and their files (Maglev's Active Storage uploader)
+    IMAGE_MODELS = %w[Maglev::Asset].freeze
 
     # Where the rake tasks write snapshots, the automatic pre-import backups included
     # (default: storage/maglev_snapshots, which survives deploys on most setups)
@@ -29,14 +31,15 @@ module MaglevSnapshots
       @keep_backups = 10
       @components = {}
       register(:maglev, models: CORE_MODELS)
+      register(:images, models: IMAGE_MODELS, attachment: :file)
     end
 
     def directory
       Pathname(@directory || Rails.root.join("storage", "maglev_snapshots"))
     end
 
-    def register(name, models:, after_import: nil)
-      component = Component.new(name, models:, after_import:)
+    def register(name, models:, after_import: nil, attachment: nil)
+      component = Component.new(name, models:, after_import:, attachment:)
       @components[component.name] = component
     end
   end

@@ -2,17 +2,60 @@ module MaglevSnapshots
   # Reads the registered components' tables into a Snapshot. Rows are saved column by column,
   # as stored, so a restore is exact (ids, lock versions and timestamps included). JSON columns
   # are saved as JSON (not as strings), whatever the database keeps them as.
+  #
+  # images: also saves the components with files (the image library), and their files, which
+  # are read from Active Storage as the snapshot is written (see Snapshot#write).
   class Exporter
-    def initialize(components: MaglevSnapshots.components)
-      @components = components
+    def initialize(components: MaglevSnapshots.components, images: false)
+      @images = images
+      @components = images ? components : components.reject(&:attachment?)
     end
 
     def call
+      check_uploader! if @images
       data = @components.to_h { |component| [ component.name, export_component(component) ] }
-      Snapshot.new(manifest: manifest, components: data)
+      blobs = {}
+      files = @components.select(&:attachment?).flat_map { |component| export_files(component, blobs) }
+      file_source = ->(file, io) { blobs.fetch(file["path"]).download { |chunk| io.write(chunk) } }
+
+      Snapshot.new(manifest: manifest(files:), components: data, files:, file_source:)
     end
 
     private
+
+    def check_uploader!
+      return if Maglev.config.uploader == :active_storage
+
+      raise Error, "Images can only be saved with Maglev's Active Storage uploader (config.uploader is " \
+                   "#{Maglev.config.uploader.inspect})"
+    end
+
+    # One entry per attached file; blobs collects each one's blob by its path in the archive
+    def export_files(component, blobs)
+      component.models.flat_map do |model|
+        scope = model.unscoped.includes("#{component.attachment}_attachment": :blob).order(model.primary_key)
+        scope.find_each.filter_map do |record|
+          attached = record.public_send(component.attachment)
+          next unless attached.attached?
+
+          blob = attached.blob
+          path = archive_path(record, blob)
+          blobs[path] = blob
+          {
+            "path" => path, "record_type" => model.polymorphic_name, "record_id" => record.id,
+            "name" => component.attachment, "filename" => blob.filename.to_s, "content_type" => blob.content_type,
+            "byte_size" => blob.byte_size, "checksum" => blob.checksum, "metadata" => blob.metadata.as_json
+          }
+        end
+      end
+    end
+
+    # "files/maglev-asset-12-hero-image.jpg": unique, readable, and short enough for a tar entry
+    def archive_path(record, blob)
+      extension = blob.filename.extension_with_delimiter.first(10)
+      base = blob.filename.base.parameterize.first(50)
+      "files/#{record.model_name.param_key.dasherize}-#{record.id}-#{base}#{extension}"
+    end
 
     def export_component(component)
       component.models.to_h { |model| [ model.table_name, export_rows(model) ] }
@@ -36,11 +79,11 @@ module MaglevSnapshots
       end
     end
 
-    def manifest
+    def manifest(files:)
       site = Maglev::Site.first
       {
         "format" => Snapshot::FORMAT,
-        "format_version" => Snapshot::FORMAT_VERSION,
+        "format_version" => files.any? ? 2 : 1,
         "created_at" => Time.now.utc.iso8601,
         "generator" => "maglevcms-snapshots #{VERSION}",
         "maglev_version" => Maglev::VERSION,
