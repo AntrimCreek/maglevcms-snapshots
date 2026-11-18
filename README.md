@@ -1,0 +1,103 @@
+# maglevcms-snapshots
+
+Back up and restore the content of a [Maglev CMS](https://www.maglev.dev) site, short of a full
+database dump: the site, its pages and their paths, and the published sections, drafts included.
+Handy for a staging copy of production, or a safety net before a big edit.
+
+A snapshot is one JSON file (gzipped if its name ends in `.gz`). Images aren't in it yet: image
+settings keep their URLs, so a copy points at the original site's files (see `REWRITE` below).
+
+## Installation
+
+```ruby
+gem "maglevcms-snapshots"
+```
+
+No migration: snapshots are files, in `storage/maglev_snapshots` by default.
+
+## Usage
+
+```sh
+# Save the content (FILE is optional: storage/maglev_snapshots/maglev-<time>.json by default)
+bin/rails maglev_snapshots:export FILE=prod.json.gz
+
+# What's in a snapshot, and can this app import it?
+bin/rails maglev_snapshots:check FILE=prod.json.gz
+
+# Replace this app's content with the snapshot's
+bin/rails maglev_snapshots:import FILE=prod.json.gz REWRITE="https://www.example.com=>https://staging.example.com"
+
+bin/rails maglev_snapshots:list
+```
+
+An import **replaces** the content: Maglev's tables are emptied and refilled with the snapshot's
+rows, ids included (so links between pages keep working), in one transaction. Before that it:
+
+- refuses a snapshot whose content uses sections the theme doesn't have (`FORCE=1` to import anyway),
+  and warns about another theme, another Maglev version or columns this app doesn't have
+- saves the current content to `storage/maglev_snapshots/pre-import-<time>.json` (`BACKUP=0` to skip)
+- in production, asks for `CONFIRM=1`
+
+`REWRITE="old=>new,old2=>new2"` replaces text in every string of the content, e.g. the production
+host in image and link URLs.
+
+### A staging copy of production
+
+```sh
+# on production
+bin/rails maglev_snapshots:export FILE=tmp/prod.json.gz
+# copy tmp/prod.json.gz over to staging, then on staging
+bin/rails maglev_snapshots:import FILE=tmp/prod.json.gz CONFIRM=1 REWRITE="https://www.example.com=>https://staging.example.com"
+```
+
+### From Ruby
+
+```ruby
+MaglevSnapshots.export.write("site.json")
+
+snapshot = MaglevSnapshots::Snapshot.read("site.json")
+importer = MaglevSnapshots::Importer.new(snapshot, rewrite: { "https://www.example.com" => "https://staging.example.com" })
+importer.problems # => [] when it fits this app
+importer.warnings
+importer.call     # => Result with counts, warnings and backup_path
+```
+
+## Configuration
+
+```ruby
+# config/initializers/maglev_snapshots.rb
+MaglevSnapshots.configure do |config|
+  config.directory = Rails.root.join("storage", "maglev_snapshots")
+  config.backup_before_import = true
+end
+```
+
+### Plugins' tables
+
+Other gems (or the app) add their own tables to snapshots. Models are listed in insert order and
+constantized on use:
+
+```ruby
+# in an initializer (so it runs whatever order the gems load in)
+MaglevSnapshots.register(:redirects, models: %w[MaglevRedirects::Redirect],
+                                     after_import: -> { MaglevRedirects::Redirect.clear_cache }) if defined?(MaglevSnapshots)
+```
+
+An import restores each component the snapshot has, and leaves the others alone. It writes the
+rows directly, skipping the models' callbacks, so `after_import` (called once the import is
+committed) is the place to clear a cache.
+
+[maglevcms-redirects](https://github.com/AntrimCreek/maglevcms-redirects) registers its redirects
+this way (not its 404 log).
+
+## Development
+
+```sh
+bin/rails test
+DATABASE_URL=postgres:///maglev_snapshots_test bin/rails test   # on PostgreSQL
+bin/rubocop
+```
+
+## License
+
+MIT

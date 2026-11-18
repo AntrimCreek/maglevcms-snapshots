@@ -1,0 +1,8 @@
+<%= maglev_section.wrapper_tag.div do %>
+  <%= maglev_section.setting_tag :title %>
+  <%= maglev_section.setting_tag :image %>
+  <%= maglev_section.setting_tag :cta %>
+  <% section.blocks.each do |maglev_block| %>
+    <%= maglev_block.wrapper_tag.div do %><%= maglev_block.setting_tag :text %><% end %>
+  <% end %>
+<% end %>

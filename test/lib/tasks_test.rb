@@ -1,0 +1,88 @@
+require "test_helper"
+
+class TasksTest < ActiveSupport::TestCase
+  setup do
+    create_maglev_site
+    @io = StringIO.new
+  end
+
+  test "export writes a timestamped snapshot to the snapshots directory" do
+    path = MaglevSnapshots::Tasks.export(io: @io)
+
+    assert_equal @snapshots_dir, path.dirname
+    assert_match(/\Amaglev-\d{8}-\d{6}\.json\z/, path.basename.to_s)
+    assert_match "maglev: 1 maglev_sites, 2 maglev_pages", @io.string
+  end
+
+  test "export writes to FILE" do
+    path = MaglevSnapshots::Tasks.export(file: @snapshots_dir.join("prod.json.gz").to_s, io: @io)
+    assert_equal "prod.json.gz", path.basename.to_s
+    assert MaglevSnapshots::Snapshot.read(path)
+  end
+
+  test "check describes the snapshot and reports problems" do
+    path = MaglevSnapshots::Tasks.export(io: StringIO.new)
+    assert MaglevSnapshots::Tasks.check(file: path.to_s, io: @io)
+    assert_match "theme theme", @io.string
+
+    data = JSON.parse(path.read)
+    data["components"]["maglev"]["maglev_pages"][0]["sections_translations"] = { "en" => [ { "type" => "gallery" } ] }
+    path.write(JSON.generate(data))
+    assert_not MaglevSnapshots::Tasks.check(file: path.to_s, io: @io)
+    assert_match "Problem: The theme (theme) has no gallery section", @io.string
+  end
+
+  test "import replaces the content and reports the backup" do
+    original = maglev_content
+    path = MaglevSnapshots::Tasks.export(io: StringIO.new)
+    Maglev::Site.first.update!(name: "Changed")
+
+    result = MaglevSnapshots::Tasks.import(file: path.to_s, io: @io)
+    assert_equal original, maglev_content
+    assert_match "Saved the previous content to #{result.backup_path}", @io.string
+    assert_match "Imported:", @io.string
+  end
+
+  test "import asks for confirmation in production" do
+    path = MaglevSnapshots::Tasks.export(io: StringIO.new)
+    Maglev::Site.first.update!(name: "Changed")
+    production = { file: path.to_s, require_confirmation: true, io: @io }
+
+    error = assert_raises(MaglevSnapshots::Error) { MaglevSnapshots::Tasks.import(**production) }
+    assert_match "CONFIRM=1", error.message
+    assert_equal "Changed", Maglev::Site.first.name
+
+    MaglevSnapshots::Tasks.import(**production, confirmed: true)
+    assert_equal "Default", Maglev::Site.first.name
+  end
+
+  test "complains about a missing FILE" do
+    assert_raises(MaglevSnapshots::Error, match: /FILE=/) { MaglevSnapshots::Tasks.import(file: nil, io: @io) }
+    assert_raises(MaglevSnapshots::Error, match: /No such file/) { MaglevSnapshots::Tasks.check(file: "nope.json", io: @io) }
+  end
+
+  test "lists snapshots" do
+    MaglevSnapshots::Tasks.export(file: @snapshots_dir.join("a.json").to_s, io: StringIO.new)
+    MaglevSnapshots::Tasks.export(file: @snapshots_dir.join("b.json.gz").to_s, io: StringIO.new)
+
+    assert_equal %w[a.json b.json.gz], MaglevSnapshots::Tasks.list(io: @io).map { |path| path.basename.to_s }
+  end
+
+  test "parses REWRITE" do
+    assert_equal({ "https://a.com" => "https://b.com", "http://a.com" => "https://b.com" },
+                 MaglevSnapshots::Tasks.parse_rewrite("https://a.com=>https://b.com, http://a.com => https://b.com"))
+    assert_equal({}, MaglevSnapshots::Tasks.parse_rewrite(nil))
+    assert_raises(MaglevSnapshots::Error) { MaglevSnapshots::Tasks.parse_rewrite("https://a.com") }
+  end
+
+  test "the engine adds the rake tasks to the app" do
+    rake_files = MaglevSnapshots::Engine.paths["lib/tasks"].existent
+    assert_includes rake_files.map { |file| File.basename(file) }, "maglev_snapshots.rake"
+
+    previous, Rake.application = Rake.application, Rake::Application.new
+    rake_files.each { |file| load file }
+    %w[export check import list].each { |name| assert Rake::Task.task_defined?("maglev_snapshots:#{name}") }
+  ensure
+    Rake.application = previous
+  end
+end

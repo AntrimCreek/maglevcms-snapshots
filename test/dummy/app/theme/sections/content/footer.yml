@@ -1,0 +1,9 @@
+name: "Footer"
+category: content
+site_scoped: true
+settings:
+- label: "Copyright"
+  id: copyright
+  type: text
+  default: "(c) Example"
+blocks: []

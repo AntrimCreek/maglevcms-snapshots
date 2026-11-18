@@ -1,0 +1,21 @@
+name: "Hero"
+category: content
+settings:
+- label: "Title"
+  id: title
+  type: text
+  default: "Hello"
+- label: "Image"
+  id: image
+  type: image
+- label: "Call to action"
+  id: cta
+  type: link
+  with_text: true
+blocks:
+- name: "Item"
+  type: item
+  settings:
+  - label: "Text"
+    id: text
+    type: text
