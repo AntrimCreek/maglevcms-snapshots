@@ -41,6 +41,28 @@ rows, ids included (so links between pages keep working), in one transaction. Be
 `REWRITE="old=>new,old2=>new2"` replaces text in every string of the content, e.g. the production
 host in image and link URLs.
 
+### In the editor
+
+A **Snapshots** link in the Maglev editor's sidebar lists the snapshots in the snapshots directory,
+whoever made them (the editor, the rake tasks, or an import's automatic backup). From there editors:
+
+- **save** a snapshot of the content as it is now, **download** or **delete** one
+- **upload** a snapshot file (`config.max_upload_size`, 50 MB by default). Nothing changes yet:
+  the editor goes on to the restore preview
+- **restore** one: the preview shows where the snapshot comes from, its row counts next to the
+  site's, and any warnings or problems, with an optional "replace text" pair (`REWRITE`). Restoring
+  needs a confirmation tick, and always saves the current content first
+
+The screens use Maglev's editor authentication (`Maglev.config.is_authenticated`). To leave
+restoring to the rake task, keep the rest:
+
+```ruby
+MaglevSnapshots.configure { |config| config.restore_from_editor = false }
+```
+
+The snapshots directory must be shared by the app's servers and survive deploys (a Kamal volume
+for `storage/`, for instance) for the list to be useful.
+
 ### A staging copy of production
 
 ```sh
@@ -68,7 +90,9 @@ importer.call     # => Result with counts, warnings and backup_path
 # config/initializers/maglev_snapshots.rb
 MaglevSnapshots.configure do |config|
   config.directory = Rails.root.join("storage", "maglev_snapshots")
-  config.backup_before_import = true
+  config.backup_before_import = true # rake and Ruby imports; the editor always backs up
+  config.restore_from_editor = true
+  config.max_upload_size = 50.megabytes
 end
 ```
 

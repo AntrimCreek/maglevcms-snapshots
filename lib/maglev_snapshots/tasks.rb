@@ -36,13 +36,14 @@ module MaglevSnapshots
       result
     end
 
+    # Newest first
     def list(io: $stdout)
-      paths = MaglevSnapshots.config.directory.glob("*.json{,.gz}").sort
-      io.puts "No snapshots in #{MaglevSnapshots.config.directory}" if paths.empty?
-      paths.each do |path|
-        io.puts format("%-60s %10s", path.basename, ActiveSupport::NumberHelper.number_to_human_size(path.size))
+      files = SnapshotFile.all
+      io.puts "No snapshots in #{SnapshotFile.directory}" if files.empty?
+      files.each do |file|
+        io.puts format("%-60s %10s  %s", file.name, file.human_size, file.mtime.utc.strftime("%Y-%m-%d %H:%M UTC"))
       end
-      paths
+      files
     end
 
     # "a=>b,c=>d" to { "a" => "b", "c" => "d" }
@@ -58,7 +59,7 @@ module MaglevSnapshots
     private
 
     def default_path
-      MaglevSnapshots.config.directory.join("maglev-#{Time.now.utc.strftime('%Y%m%d-%H%M%S')}.json")
+      SnapshotFile.new_path("maglev")
     end
 
     def require_file(file)

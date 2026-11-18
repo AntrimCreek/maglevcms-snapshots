@@ -19,12 +19,27 @@ module MaglevSnapshots
     attr_reader :manifest, :components
 
     def self.read(path)
-      raw = File.binread(path)
-      raw = Zlib.gunzip(raw) if raw.start_with?(GZIP_MAGIC)
+      load(File.binread(path), source: path)
+    end
+
+    # A snapshot from a file's bytes, gzipped or not. max_size caps the unzipped size
+    # (for uploads: a small gzip file can unzip to gigabytes).
+    def self.load(raw, max_size: nil, source: "The file")
+      raw = gunzip(raw, max_size) if raw.b.start_with?(GZIP_MAGIC)
+      raise InvalidSnapshot, "#{source} is too big to be a snapshot" if max_size && raw.bytesize > max_size
+
       parse(raw)
     rescue Zlib::Error => e
-      raise InvalidSnapshot, "#{path} isn't a readable gzip file (#{e.message})"
+      raise InvalidSnapshot, "#{source} isn't a readable gzip file (#{e.message})"
     end
+
+    def self.gunzip(raw, max_size)
+      reader = Zlib::GzipReader.new(StringIO.new(raw))
+      max_size ? reader.read(max_size + 1).to_s : reader.read
+    ensure
+      reader&.close
+    end
+    private_class_method :gunzip
 
     def self.parse(json)
       data = JSON.parse(json)

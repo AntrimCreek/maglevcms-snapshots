@@ -4,6 +4,7 @@ require "maglev_snapshots/errors"
 require "maglev_snapshots/component"
 require "maglev_snapshots/configuration"
 require "maglev_snapshots/snapshot"
+require "maglev_snapshots/snapshot_file"
 require "maglev_snapshots/exporter"
 require "maglev_snapshots/importer"
 require "maglev_snapshots/engine"
@@ -19,6 +20,13 @@ require "maglev_snapshots/engine"
 #
 #   MaglevSnapshots.register(:redirects, models: %w[MaglevRedirects::Redirect], after_import: -> { ... })
 module MaglevSnapshots
+  # Controllers in this namespace live inside the Maglev editor, so they use Maglev's routes,
+  # not the host app's: Rails binds a controller's url helpers to the first namespace module
+  # answering this (see AbstractController::Railties::RoutesHelpers).
+  def self.railtie_routes_url_helpers(include_path_helpers = true)
+    Maglev.railtie_routes_url_helpers(include_path_helpers)
+  end
+
   class << self
     def config
       @config ||= Configuration.new

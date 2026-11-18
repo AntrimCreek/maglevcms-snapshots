@@ -1,0 +1,36 @@
+<%= render Maglev::Uikit::PageLayoutComponent.new(back_path: editor_maglev_snapshots_snapshots_path(maglev_editing_route_context)) do |page_layout| %>
+  <% page_layout.with_title_content t("maglev_snapshots.editor.upload.title") %>
+  <% page_layout.with_notification_content maglev_flash_message %>
+
+  <%= render "maglev_snapshots/editor/shared/stylesheet" %>
+
+  <%= form_with url: upload_editor_maglev_snapshots_snapshots_path(maglev_editing_route_context), multipart: true,
+        id: "maglev-snapshots-upload", html: { class: "flex flex-col flex-1 overflow-y-auto gap-4", data: { turbo_frame: "_top" } } do |f| %>
+    <div class="text-sm text-gray-800 space-y-2">
+      <p><%= t("maglev_snapshots.editor.upload.intro") %></p>
+      <p><%= t(restore_from_editor? ? "maglev_snapshots.editor.upload.next_step" : "maglev_snapshots.editor.upload.next_step_no_restore") %></p>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <%= f.label :file, t("maglev_snapshots.editor.upload.file"), class: "block font-semibold text-gray-800" %>
+      <%= f.file_field :file, accept: ".json,.gz,application/json,application/gzip", required: true, class: "maglev-snapshots-file-input" %>
+      <p class="text-xs text-gray-500">
+        <%= t("maglev_snapshots.editor.upload.max_size", size: MaglevSnapshots::SnapshotFile.human_size(MaglevSnapshots.config.max_upload_size)) %>
+      </p>
+    </div>
+
+    <% if @error %>
+      <div class="maglev-snapshots-errors" role="alert">
+        <p class="font-semibold"><%= t("maglev_snapshots.editor.upload.failed") %></p>
+        <p><%= @error %></p>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% page_layout.with_footer do %>
+    <%= submit_tag t("maglev_snapshots.editor.upload.submit"),
+          form: "maglev-snapshots-upload",
+          class: maglev_button_classes(color: :primary, size: :big),
+          data: { turbo_submits_with: t("maglev_snapshots.editor.upload.submitting") } %>
+  <% end %>
+<% end %>

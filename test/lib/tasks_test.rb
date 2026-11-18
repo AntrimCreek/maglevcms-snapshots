@@ -61,11 +61,13 @@ class TasksTest < ActiveSupport::TestCase
     assert_raises(MaglevSnapshots::Error, match: /No such file/) { MaglevSnapshots::Tasks.check(file: "nope.json", io: @io) }
   end
 
-  test "lists snapshots" do
-    MaglevSnapshots::Tasks.export(file: @snapshots_dir.join("a.json").to_s, io: StringIO.new)
+  test "lists snapshots, newest first" do
+    older = MaglevSnapshots::Tasks.export(file: @snapshots_dir.join("a.json").to_s, io: StringIO.new)
     MaglevSnapshots::Tasks.export(file: @snapshots_dir.join("b.json.gz").to_s, io: StringIO.new)
+    File.utime(1.hour.ago.to_time, 1.hour.ago.to_time, older)
 
-    assert_equal %w[a.json b.json.gz], MaglevSnapshots::Tasks.list(io: @io).map { |path| path.basename.to_s }
+    assert_equal %w[b.json.gz a.json], MaglevSnapshots::Tasks.list(io: @io).map(&:name)
+    assert_match(/b\.json\.gz .* UTC/, @io.string)
   end
 
   test "parses REWRITE" do

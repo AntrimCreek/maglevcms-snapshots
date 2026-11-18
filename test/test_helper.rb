@@ -23,6 +23,16 @@ class ActiveSupport::TestCase
 
   private
 
+  # Changes MaglevSnapshots.config settings for the block
+  def with_config(**settings)
+    config = MaglevSnapshots.config
+    previous = settings.keys.index_with { |name| config.public_send(name) }
+    settings.each { |name, value| config.public_send("#{name}=", value) }
+    yield
+  ensure
+    previous&.each { |name, value| config.public_send("#{name}=", value) }
+  end
+
   # The site and its home page, as `bin/rails maglev:create_site` makes them, plus an About page.
   # The home page has a hero linking to About, the site a footer; both are published, then the
   # home page gets an unpublished draft change.

@@ -1,0 +1,91 @@
+<% snapshot = @snapshot_file.snapshot %>
+<% manifest = snapshot.manifest %>
+<% current_counts = @importer.current_counts %>
+<% problems = @importer.problems %>
+<% warnings = @importer.warnings %>
+
+<%= render Maglev::Uikit::PageLayoutComponent.new(back_path: editor_maglev_snapshots_snapshots_path(maglev_editing_route_context)) do |page_layout| %>
+  <% page_layout.with_title_content t("maglev_snapshots.editor.restore.title") %>
+  <% page_layout.with_description_content @snapshot_file.name %>
+  <% page_layout.with_notification_content maglev_flash_message %>
+
+  <%= render "maglev_snapshots/editor/shared/stylesheet" %>
+
+  <%= form_with url: restore_editor_maglev_snapshots_snapshot_path(@snapshot_file, **maglev_editing_route_context),
+        id: "maglev-snapshots-restore", html: { class: "flex flex-col flex-1 overflow-y-auto gap-6", data: { turbo_frame: "_top" } } do %>
+    <dl class="maglev-snapshots-manifest" data-maglev-snapshots-manifest>
+      <dt><%= t("maglev_snapshots.editor.restore.saved") %></dt>
+      <dd><%= snapshot.created_at ? l(snapshot.created_at.in_time_zone, format: :long) : "?" %></dd>
+      <dt><%= t("maglev_snapshots.editor.restore.from") %></dt>
+      <dd><%= t("maglev_snapshots.editor.restore.from_value", env: manifest["rails_env"], maglev: manifest["maglev_version"], theme: manifest["theme_id"]) %></dd>
+      <dt><%= t("maglev_snapshots.editor.restore.site") %></dt>
+      <dd><%= manifest["site_name"] %> (<%= Array(manifest["locales"]).join(", ") %>)</dd>
+    </dl>
+
+    <table class="maglev-snapshots-counts" data-maglev-snapshots-counts>
+      <thead>
+        <tr>
+          <th></th>
+          <th><%= t("maglev_snapshots.editor.restore.in_snapshot") %></th>
+          <th><%= t("maglev_snapshots.editor.restore.on_site") %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% snapshot.counts.each do |component, tables| %>
+          <% tables.each do |table, count| %>
+            <tr>
+              <td><%= t("maglev_snapshots.editor.tables.#{table}", default: table.delete_prefix("maglev_").humanize) %></td>
+              <td><%= count %></td>
+              <td><%= current_counts.dig(component, table) || "–" %></td>
+            </tr>
+          <% end %>
+        <% end %>
+      </tbody>
+    </table>
+
+    <% if problems.any? %>
+      <div class="maglev-snapshots-errors" role="alert" data-maglev-snapshots-problems>
+        <p class="font-semibold"><%= t("maglev_snapshots.editor.restore.problems") %></p>
+        <ul><% problems.each do |problem| %><li><%= problem %></li><% end %></ul>
+      </div>
+    <% end %>
+
+    <% if warnings.any? %>
+      <div class="maglev-snapshots-notice" data-maglev-snapshots-warnings>
+        <ul><% warnings.each do |warning| %><li><%= warning %></li><% end %></ul>
+      </div>
+    <% end %>
+
+    <div class="flex flex-col gap-2">
+      <p class="font-semibold text-gray-800"><%= t("maglev_snapshots.editor.restore.rewrite") %></p>
+      <p class="text-sm text-gray-600"><%= t("maglev_snapshots.editor.restore.rewrite_hint") %></p>
+      <%= render Maglev::Uikit::Form::TextFieldComponent.new(
+            label: t("maglev_snapshots.editor.restore.rewrite_from"), name: "rewrite_from",
+            options: { value: params[:rewrite_from], placeholder: "https://www.example.com" }) %>
+      <%= render Maglev::Uikit::Form::TextFieldComponent.new(
+            label: t("maglev_snapshots.editor.restore.rewrite_to"), name: "rewrite_to",
+            options: { value: params[:rewrite_to], placeholder: request.base_url }) %>
+    </div>
+
+    <% if problems.any? %>
+      <%= render Maglev::Uikit::Form::CheckboxComponent.new(
+            label: t("maglev_snapshots.editor.restore.force"), name: "force", checked: params[:force] == "1",
+            placeholder: t("maglev_snapshots.editor.restore.force_hint")) %>
+    <% end %>
+
+    <%= render Maglev::Uikit::Form::CheckboxComponent.new(
+          label: t("maglev_snapshots.editor.restore.confirm"), name: "confirm", checked: false,
+          placeholder: t("maglev_snapshots.editor.restore.confirm_hint")) %>
+
+    <% if @error %>
+      <div class="maglev-snapshots-errors" role="alert" data-maglev-snapshots-error><p><%= @error %></p></div>
+    <% end %>
+  <% end %>
+
+  <% page_layout.with_footer do %>
+    <%= submit_tag t("maglev_snapshots.editor.restore.submit"),
+          form: "maglev-snapshots-restore",
+          class: maglev_button_classes(color: :primary, size: :big),
+          data: { turbo_submits_with: t("maglev_snapshots.editor.restore.submitting") } %>
+  <% end %>
+<% end %>

@@ -1,0 +1,65 @@
+en:
+  maglev_snapshots:
+    editor:
+      sidebar_label: Snapshots
+      kinds:
+        snapshot: Snapshot
+        upload: Uploaded
+        backup: Automatic backup before a restore
+      tables:
+        maglev_sites: Site
+        maglev_pages: Pages
+        maglev_page_paths: Page paths
+        maglev_sections_content_stores: Published sections
+      index:
+        title: Snapshots
+        description: Copies of the site's content (pages and sections, not images) to download, or to restore here or on another copy of the site.
+        empty: No snapshots yet.
+        summary: "%{kind} · %{size} · %{time}"
+        ago: "%{time} ago"
+        upload: Upload…
+        create: Save a snapshot now
+        creating: Saving…
+        restore_off: Restoring from the editor is turned off for this site (config.restore_from_editor).
+      actions:
+        restore: Restore…
+        download: Download
+        delete: Delete
+        confirm_delete: Delete %{name}? It can't be undone.
+      upload:
+        title: Upload a snapshot
+        intro: A snapshot file downloaded from this site or another copy of it (.json or .json.gz).
+        next_step: Nothing changes yet. Next you'll see what the snapshot holds, before restoring it.
+        next_step_no_restore: It's added to the list of snapshots.
+        file: Snapshot file
+        max_size: At most %{size}.
+        failed: The file wasn't uploaded
+        submit: Upload
+        submitting: Uploading…
+      restore:
+        title: Restore a snapshot
+        saved: Saved
+        from: From
+        from_value: "%{env}, Maglev %{maglev}, theme %{theme}"
+        site: Site
+        in_snapshot: In the snapshot
+        on_site: On the site now
+        problems: This snapshot doesn't fit this site
+        rewrite: Replace text (optional)
+        rewrite_hint: Changes text everywhere in the content, e.g. the production address in image and link URLs.
+        rewrite_from: Replace
+        rewrite_to: With
+        force: Restore anyway
+        force_hint: Sections the theme doesn't have won't show on the pages.
+        confirm: Replace the site's content
+        confirm_hint: The site's pages and sections (and anything else the snapshot holds, like redirects) are replaced with the snapshot's, drafts included. The current content is saved first, as an automatic backup.
+        confirm_required: Tick "Replace the site's content" to restore.
+        incompatible: Tick "Restore anyway" to restore this snapshot as it is.
+        submit: Restore
+        submitting: Restoring…
+      flash:
+        created: Saved the snapshot %{name}.
+        uploaded: Uploaded %{name}.
+        restored: Restored %{name}. The previous content is in %{backup}.
+        destroyed: Deleted %{name}.
+        unreadable: "%{name} can't be read as a snapshot: %{error}"

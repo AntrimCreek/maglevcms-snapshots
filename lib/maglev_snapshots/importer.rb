@@ -83,7 +83,17 @@ module MaglevSnapshots
       reset_primary_key_sequences
       imported_components.each { |component| component.after_import&.call }
 
-      Result.new(counts: imported_counts, warnings: warnings, backup_path: backup_path)
+      Result.new(counts: current_counts, warnings: warnings, backup_path: backup_path)
+    end
+
+    # The row counts of the tables the import replaces, as they are now:
+    # { "maglev" => { "maglev_pages" => 3, ... }, ... }
+    def current_counts
+      counts = {}
+      each_table do |component, model, _rows|
+        (counts[component.name] ||= {})[model.table_name] = model.unscoped.count
+      end
+      counts
     end
 
     private
@@ -142,16 +152,7 @@ module MaglevSnapshots
     end
 
     def write_backup
-      path = MaglevSnapshots.config.directory.join("pre-import-#{Time.now.utc.strftime('%Y%m%d-%H%M%S')}.json")
-      Exporter.new(components: @components).call.write(path)
-    end
-
-    def imported_counts
-      counts = {}
-      each_table do |component, model, _rows|
-        (counts[component.name] ||= {})[model.table_name] = model.unscoped.count
-      end
-      counts
+      Exporter.new(components: @components).call.write(SnapshotFile.new_path("pre-import"))
     end
 
     def minor(version)

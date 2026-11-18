@@ -1,0 +1,45 @@
+<div class="flex-1 overflow-y-auto" data-maglev-snapshots-list>
+  <% if @snapshot_files.empty? %>
+    <p class="text-center mt-8"><%= t("maglev_snapshots.editor.index.empty") %></p>
+  <% else %>
+    <%= render Maglev::Uikit::List::ListComponent.new do |list| %>
+      <% @snapshot_files.each do |file| %>
+        <% restore_path = restore_editor_maglev_snapshots_snapshot_path(file, **maglev_editing_route_context) if restore_from_editor? %>
+        <% download_path = download_editor_maglev_snapshots_snapshot_path(file, **maglev_editing_route_context) %>
+        <% item_link = restore_path ? { url: restore_path, data: { turbo_frame: "_top" } } : { url: download_path, data: { turbo: false } } %>
+        <% list.with_item_content(id: "snapshot-#{file.name.parameterize}", link: item_link, options: { variant: :ghost }) do |item| %>
+          <% item.with_title_content file.name %>
+          <% item.with_sub_title_content(
+            t("maglev_snapshots.editor.index.summary",
+              kind: t("maglev_snapshots.editor.kinds.#{file.kind}"),
+              size: file.human_size,
+              time: t("maglev_snapshots.editor.index.ago", time: time_ago_in_words(file.mtime)))
+          ) %>
+          <% item.with_action do %>
+            <%= render Maglev::Uikit::MenuDropdownComponent.new(icon_name: "more_2") do |menu| %>
+              <% if restore_path %>
+                <% menu.with_item_link_to(restore_path, data: { turbo_frame: "_top" }) do |menu_item| %>
+                  <% menu_item.with_icon_content("history") %>
+                  <% menu_item.with_label_content(t("maglev_snapshots.editor.actions.restore")) %>
+                <% end %>
+              <% end %>
+              <% menu.with_item_link_to(download_path, data: { turbo: false }) do |menu_item| %>
+                <% menu_item.with_icon_content("arrow_down") %>
+                <% menu_item.with_label_content(t("maglev_snapshots.editor.actions.download")) %>
+              <% end %>
+              <% menu.with_item_divider %>
+              <% menu.with_item_button_to(
+                editor_maglev_snapshots_snapshot_path(file, **maglev_editing_route_context),
+                method: :delete, variant: "danger",
+                data: { turbo_confirm: t("maglev_snapshots.editor.actions.confirm_delete", name: file.name), turbo_frame: "_top" }
+              ) do |menu_item| %>
+                <% menu_item.with_icon_content("delete_bin") %>
+                <% menu_item.with_label_content(t("maglev_snapshots.editor.actions.delete")) %>
+              <% end %>
+            <% end %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

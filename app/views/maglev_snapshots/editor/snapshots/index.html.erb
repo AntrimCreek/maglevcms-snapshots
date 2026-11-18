@@ -1,0 +1,29 @@
+<%= render Maglev::Uikit::PageLayoutComponent.new(back_path: editor_real_root_path(maglev_editing_route_context)) do |page_layout| %>
+  <% page_layout.with_title_content t("maglev_snapshots.editor.index.title") %>
+  <% page_layout.with_description_content t("maglev_snapshots.editor.index.description") %>
+  <% page_layout.with_notification_content maglev_flash_message %>
+
+  <%= render "maglev_snapshots/editor/shared/stylesheet" %>
+
+  <div class="space-y-5 flex flex-col h-full">
+    <% unless restore_from_editor? %>
+      <p class="maglev-snapshots-notice"><%= t("maglev_snapshots.editor.index.restore_off") %></p>
+    <% end %>
+
+    <%= render "list" %>
+  </div>
+
+  <% page_layout.with_footer do %>
+    <div>
+      <div class="flex justify-between pb-2">
+        <%= link_to t("maglev_snapshots.editor.index.upload"),
+              upload_editor_maglev_snapshots_snapshots_path(maglev_editing_route_context),
+              class: maglev_button_classes(color: :secondary), data: { turbo_frame: "_top" } %>
+      </div>
+      <%= button_to t("maglev_snapshots.editor.index.create"),
+            editor_maglev_snapshots_snapshots_path(maglev_editing_route_context),
+            class: maglev_button_classes(size: :big), form_class: "w-full",
+            data: { turbo_frame: "_top", turbo_submits_with: t("maglev_snapshots.editor.index.creating") } %>
+    </div>
+  <% end %>
+<% end %>
