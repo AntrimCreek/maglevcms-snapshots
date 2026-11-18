@@ -66,6 +66,14 @@ module MaglevSnapshots
         new(path)
       end
 
+      # Deletes the oldest automatic backups past keep (config.keep_backups; nil keeps them all).
+      # Returns the deleted files.
+      def prune_backups(keep: MaglevSnapshots.config.keep_backups)
+        return [] if keep.nil?
+
+        all.select { |file| file.kind == :backup }.drop([ keep, 0 ].max).each(&:destroy)
+      end
+
       def human_size(bytes)
         ActiveSupport::NumberHelper.number_to_human_size(bytes)
       end

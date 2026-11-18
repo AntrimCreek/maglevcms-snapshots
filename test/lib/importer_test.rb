@@ -61,6 +61,16 @@ class ImporterTest < ActiveSupport::TestCase
     assert_equal "Before the import", backup.rows(:maglev, "maglev_sites").first["name"]
   end
 
+  test "keeps only config.keep_backups automatic backups" do
+    create_maglev_site
+    snapshot = MaglevSnapshots.export
+
+    with_config(keep_backups: 2) do
+      3.times { MaglevSnapshots.import(snapshot) }
+    end
+    assert_equal 2, MaglevSnapshots::SnapshotFile.all.count { |file| file.kind == :backup }
+  end
+
   test "rewrites text in the content, e.g. the production host in image URLs" do
     create_maglev_site
     snapshot = MaglevSnapshots.export

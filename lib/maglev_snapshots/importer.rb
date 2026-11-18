@@ -152,7 +152,9 @@ module MaglevSnapshots
     end
 
     def write_backup
-      Exporter.new(components: @components).call.write(SnapshotFile.new_path("pre-import"))
+      path = Exporter.new(components: @components).call.write(SnapshotFile.new_path("pre-import"))
+      SnapshotFile.prune_backups
+      path
     end
 
     def minor(version)

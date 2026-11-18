@@ -16,12 +16,17 @@ module MaglevSnapshots
     # The largest file editors can upload (unzipped, a gzipped one can be 10 times that)
     attr_accessor :max_upload_size
 
+    # How many automatic pre-import backups to keep: each import deletes the oldest ones past
+    # this. nil keeps them all. Other snapshots (saved or uploaded) are never deleted.
+    attr_accessor :keep_backups
+
     attr_reader :components
 
     def initialize
       @backup_before_import = true
       @restore_from_editor = true
       @max_upload_size = 50.megabytes
+      @keep_backups = 10
       @components = {}
       register(:maglev, models: CORE_MODELS)
     end

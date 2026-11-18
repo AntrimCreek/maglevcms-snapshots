@@ -35,7 +35,8 @@ rows, ids included (so links between pages keep working), in one transaction. Be
 
 - refuses a snapshot whose content uses sections the theme doesn't have (`FORCE=1` to import anyway),
   and warns about another theme, another Maglev version or columns this app doesn't have
-- saves the current content to `storage/maglev_snapshots/pre-import-<time>.json` (`BACKUP=0` to skip)
+- saves the current content to `storage/maglev_snapshots/pre-import-<time>.json` (`BACKUP=0` to skip),
+  keeping the last 10 of these backups (`config.keep_backups`)
 - in production, asks for `CONFIRM=1`
 
 `REWRITE="old=>new,old2=>new2"` replaces text in every string of the content, e.g. the production
@@ -93,6 +94,7 @@ MaglevSnapshots.configure do |config|
   config.backup_before_import = true # rake and Ruby imports; the editor always backs up
   config.restore_from_editor = true
   config.max_upload_size = 50.megabytes
+  config.keep_backups = 10 # automatic pre-import backups; nil keeps them all
 end
 ```
 

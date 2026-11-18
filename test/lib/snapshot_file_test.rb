@@ -59,6 +59,25 @@ class SnapshotFileTest < ActiveSupport::TestCase
     end
   end
 
+  test "prunes the oldest automatic backups, and nothing else" do
+    backups = (1..4).map do |day|
+      @snapshot.write(@snapshots_dir.join("pre-import-2026110#{day}-000000.json")).tap do |path|
+        File.utime(Time.utc(2026, 11, day), Time.utc(2026, 11, day), path)
+      end
+    end
+    old_snapshot = @snapshot.write(@snapshots_dir.join("maglev-20260101-000000.json"))
+    old_upload = @snapshot.write(@snapshots_dir.join("uploaded-20260101-000000.json"))
+    [ old_snapshot, old_upload ].each { |path| File.utime(Time.utc(2026, 1, 1), Time.utc(2026, 1, 1), path) }
+
+    deleted = SnapshotFile.prune_backups(keep: 2)
+    assert_equal backups.first(2).map { |path| path.basename.to_s }.sort, deleted.map(&:name).sort
+    assert (backups.last(2) + [ old_snapshot, old_upload ]).all?(&:exist?), "the newest backups and other snapshots stay"
+    assert_not backups.first(2).any?(&:exist?)
+
+    assert_equal [], SnapshotFile.prune_backups(keep: nil)
+    assert_equal 2, SnapshotFile.prune_backups(keep: 0).size
+  end
+
   test "stores an upload once it's checked, named after the uploaded file" do
     file = SnapshotFile.store_upload(upload(Zlib.gzip(JSON.generate(@snapshot.as_json)), "Prod site (copy).json.gz"))
 
