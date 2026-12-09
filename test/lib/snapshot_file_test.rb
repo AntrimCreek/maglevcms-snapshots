@@ -49,13 +49,12 @@ class SnapshotFileTest < ActiveSupport::TestCase
 
   test "new names don't overwrite existing snapshots" do
     travel_to Time.utc(2026, 11, 17, 12, 0, 0) do
-      first = SnapshotFile.new_path("maglev")
-      first.dirname.mkpath
-      first.write("{}")
-      second = SnapshotFile.new_path("maglev")
+      first = SnapshotFile.save(@snapshot, "maglev")
+      second = SnapshotFile.save(@snapshot, "maglev")
 
-      assert_equal "maglev-20261117-120000.json", first.basename.to_s
-      assert_equal "maglev-20261117-120000-2.json", second.basename.to_s
+      assert_equal "maglev-20261117-120000.json", first.name
+      assert_equal "maglev-20261117-120000-2.json", second.name
+      assert_equal [ first.name, second.name ].sort, @snapshots_dir.children.map { |path| path.basename.to_s }.sort
     end
   end
 

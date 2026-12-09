@@ -1,55 +1,69 @@
 module MaglevSnapshots
-  # A snapshot file in the snapshots directory (config.directory): saved by the rake tasks or
-  # the editor, uploaded in the editor, or an automatic backup made before an import.
-  # Files are only ever looked up by a plain name inside the directory, never by a path.
+  # A snapshot kept by the gem: saved by the rake tasks or the editor, uploaded in the editor,
+  # or an automatic backup made before an import. Where they're kept is config.store: files in
+  # config.directory (DiskStore), or in Active Storage (ActiveStorageStore), each store's
+  # snapshots being a subclass of this one. Snapshots are only ever looked up by a plain name,
+  # never by a path.
   class SnapshotFile
     NAME_FORMAT = /\A[\w-][\w.-]*\.(json|json\.gz|tar\.gz)\z/
     KINDS = { "pre-import-" => :backup, "uploaded-" => :upload }.freeze
     # A gzipped upload may unzip to this many times config.max_upload_size
     MAX_UNZIP_RATIO = 10
 
-    attr_reader :path
-
     class << self
+      # The configured store (a new one each time, so it follows config changes)
+      def store
+        config = MaglevSnapshots.config
+        config.store == :active_storage ? ActiveStorageStore.new(service: config.service) : DiskStore.new(config.directory)
+      end
+
       def directory
         MaglevSnapshots.config.directory
       end
 
+      # Where the snapshots are, for messages: a directory, or Active Storage and its service
+      def location
+        store.location
+      end
+
       # Newest first
       def all
-        return [] unless directory.directory?
-
-        directory.children.select { |path| path.file? && valid_name?(path.basename.to_s) }
-                 .map { |path| new(path) }
-                 .sort_by { |file| [ -file.mtime.to_f, file.name ] }
+        store.all.sort_by { |file| [ -file.mtime.to_f, file.name ] }
       end
 
       def find(name)
         name = name.to_s
-        path = directory.join(name) if valid_name?(name)
-        raise ActiveRecord::RecordNotFound, "No snapshot named #{name.inspect}" unless path&.file?
+        file = store.find(name) if valid_name?(name)
+        raise ActiveRecord::RecordNotFound, "No snapshot named #{name.inspect}" unless file
 
-        new(path)
+        file
       end
 
       def valid_name?(name)
         NAME_FORMAT.match?(name)
       end
 
-      # A path for a new snapshot: "<prefix>-<UTC time>[-<label>].json", with a counter added
+      # A name for a new snapshot: "<prefix>-<UTC time>[-<label>].json", with a counter added
       # if a snapshot already has that name
-      def new_path(prefix, label: nil, extension: ".json")
+      def new_name(prefix, label: nil, extension: ".json", store: self.store)
         base = [ prefix, Time.now.utc.strftime("%Y%m%d-%H%M%S"), label.presence ].compact.join("-")
-        path = directory.join("#{base}#{extension}")
+        name = "#{base}#{extension}"
         counter = 1
-        path = directory.join("#{base}-#{counter += 1}#{extension}") while path.exist?
-        path
+        name = "#{base}-#{counter += 1}#{extension}" while store.exist?(name)
+        name
       end
 
-      # Saves an uploaded file (an ActionDispatch::Http::UploadedFile, or any IO with a
-      # size and an original_filename), once it's checked to be a snapshot (an archive is
-      # read through, to check it has all its files). It's copied to a hidden file first, which
-      # the list skips.
+      # Keeps a snapshot under a new name ("<prefix>-<time>[-<label>]", .tar.gz if it has
+      # files) and returns it
+      def save(snapshot, prefix, label: nil)
+        store = self.store
+        name = new_name(prefix, label:, extension: snapshot.files? ? ".tar.gz" : ".json", store:)
+        store.create(name) { |path| snapshot.write(path) }
+      end
+
+      # Keeps an uploaded file (an ActionDispatch::Http::UploadedFile, or any IO with a size
+      # and an original_filename), once it's checked to be a snapshot (an archive is read
+      # through, to check it has all its files)
       def store_upload(upload)
         raise InvalidSnapshot, "Choose a snapshot file" if upload.blank?
 
@@ -58,16 +72,15 @@ module MaglevSnapshots
           raise InvalidSnapshot, "The file is too big (#{human_size(upload.size)}, at most #{human_size(max_size)})"
         end
 
-        directory.mkpath
-        incoming = directory.join(".upload-#{SecureRandom.hex(8)}")
-        IO.copy_stream(upload, incoming.to_s)
-        Snapshot.read(incoming, max_size: max_size * MAX_UNZIP_RATIO, source: "The file")
+        Tempfile.create("maglev-snapshot-upload", binmode: true) do |incoming|
+          IO.copy_stream(upload, incoming)
+          incoming.close
+          Snapshot.read(incoming.path, max_size: max_size * MAX_UNZIP_RATIO, source: "The file")
 
-        path = new_path("uploaded", label: upload_label(upload), extension: extension_of(incoming))
-        incoming.rename(path)
-        new(path)
-      ensure
-        incoming&.delete if incoming&.exist?
+          store = self.store
+          name = new_name("uploaded", label: upload_label(upload), extension: extension_of(incoming.path), store:)
+          store.create(name) { |path| FileUtils.cp(incoming.path, path) }
+        end
       end
 
       # Deletes the oldest automatic backups past keep (config.keep_backups; nil keeps them all).
@@ -97,12 +110,10 @@ module MaglevSnapshots
       end
     end
 
-    def initialize(path)
-      @path = Pathname(path)
-    end
+    attr_reader :name
 
-    def name
-      path.basename.to_s
+    def initialize(name)
+      @name = name
     end
 
     alias_method :to_param, :name
@@ -112,16 +123,17 @@ module MaglevSnapshots
       KINDS.find { |prefix, _| name.start_with?(prefix) }&.last || :snapshot
     end
 
-    def size
-      path.size
-    end
-
     def human_size
       self.class.human_size(size)
     end
 
-    def mtime
-      path.mtime
+    # The file on disk, or nil when it's kept elsewhere (#local_path gives a copy)
+    def path
+      nil
+    end
+
+    def content_type
+      name.end_with?(".gz") ? "application/gzip" : "application/json"
     end
 
     # The snapshot, or nil if the file can't be read as one (see #error)
@@ -144,20 +156,15 @@ module MaglevSnapshots
       name.end_with?(".tar.gz")
     end
 
-    def destroy
-      path.delete
-    end
-
-    def ==(other)
-      other.is_a?(SnapshotFile) && other.path == path
-    end
+    # Each store's snapshots also have: size (in bytes), mtime (when it was saved), local_path
+    # (a path to read it at: the file, or a local copy) and destroy
 
     private
 
     def load_snapshot
       return if defined?(@snapshot)
 
-      @snapshot = Snapshot.read(path)
+      @snapshot = Snapshot.read(local_path, source: path || name)
       @error = nil
     rescue InvalidSnapshot => e
       @snapshot = nil

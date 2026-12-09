@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_13_221462) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_161643) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -94,6 +94,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_13_221462) do
     t.integer "lock_version"
     t.json "style", default: []
     t.datetime "published_at", precision: nil
+  end
+
+  create_table "maglev_snapshots", force: :cascade do |t|
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_maglev_snapshots_on_name", unique: true
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

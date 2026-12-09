@@ -2,6 +2,7 @@ module MaglevSnapshots
   # Loads the rake tasks (lib/tasks) into the host app, and adds the Snapshots screens to the
   # Maglev editor
   class Engine < ::Rails::Engine
+    engine_name "maglev_snapshots" # so: bin/rails maglev_snapshots:install:migrations
     initializer "maglev_snapshots.assets" do |app|
       if defined?(Sprockets) && app.config.respond_to?(:assets)
         app.config.assets.precompile += %w[maglev_snapshots/editor.css]

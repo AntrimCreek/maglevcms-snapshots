@@ -140,14 +140,14 @@ class ImagesTest < ActiveSupport::TestCase
       end
     end
     assert_equal [ "source.tar.gz", file.name ].sort, MaglevSnapshots::SnapshotFile.all.map(&:name).sort
-    assert_empty @snapshots_dir.glob(".upload-*"), "no leftovers"
+    assert_empty @snapshots_dir.children.select { |path| path.basename.to_s.start_with?(".") }, "no leftovers"
   end
 
   test "the export task saves images when asked" do
     io = StringIO.new
-    path = MaglevSnapshots::Tasks.export(images: true, io:)
+    file = MaglevSnapshots::Tasks.export(images: true, io:)
 
-    assert_match(/\Amaglev-\d{8}-\d{6}\.tar\.gz\z/, path.basename.to_s)
+    assert_match(/\Amaglev-\d{8}-\d{6}\.tar\.gz\z/, file.name)
     assert_match "images: 2 maglev_assets", io.string
     assert_match(/files: 2 \(\d+ Bytes\)/, io.string)
   end

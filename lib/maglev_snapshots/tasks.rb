@@ -3,25 +3,33 @@ module MaglevSnapshots
   module Tasks
     extend self
 
+    # Keeps the snapshot with the others (config.store) and returns its SnapshotFile, or, given
+    # a file, writes it there and returns the path
     def export(file: nil, images: false, io: $stdout)
       snapshot = MaglevSnapshots.export(images:)
-      path = snapshot.write(file.presence || default_path(images: snapshot.files?))
-      io.puts "Wrote #{path}"
+      if file.present?
+        saved = snapshot.write(file)
+        io.puts "Wrote #{saved}"
+      else
+        saved = SnapshotFile.save(snapshot, "maglev")
+        io.puts "Saved #{saved.name} to #{SnapshotFile.location}"
+      end
       print_counts(snapshot, io)
-      path
+      saved
     end
 
-    def check(file:, io: $stdout)
-      snapshot = Snapshot.read(require_file(file))
+    # file: a path, or name: a kept snapshot's name (see list)
+    def check(file: nil, name: nil, io: $stdout)
+      snapshot = read_snapshot(file:, name:)
       importer = Importer.new(snapshot)
       describe(snapshot, io)
       report(importer, io)
       importer.problems.empty?
     end
 
-    def import(file:, rewrite: {}, force: false, backup: MaglevSnapshots.config.backup_before_import,
+    def import(file: nil, name: nil, rewrite: {}, force: false, backup: MaglevSnapshots.config.backup_before_import,
                confirmed: false, require_confirmation: Rails.env.production?, io: $stdout)
-      snapshot = Snapshot.read(require_file(file))
+      snapshot = read_snapshot(file:, name:)
       importer = Importer.new(snapshot, rewrite:, force:, backup:)
       describe(snapshot, io)
       report(importer, io)
@@ -30,7 +38,7 @@ module MaglevSnapshots
       end
 
       result = importer.call
-      io.puts "Saved the previous content to #{result.backup_path}" if result.backup_path
+      io.puts "Saved the previous content as #{result.backup.name} (#{SnapshotFile.location})" if result.backup
       io.puts "Imported:"
       print_counts(result.counts, io)
       io.puts "  #{files_line(snapshot)}" if snapshot.files?
@@ -40,7 +48,7 @@ module MaglevSnapshots
     # Newest first
     def list(io: $stdout)
       files = SnapshotFile.all
-      io.puts "No snapshots in #{SnapshotFile.directory}" if files.empty?
+      io.puts "No snapshots in #{SnapshotFile.location}" if files.empty?
       files.each do |file|
         io.puts format("%-60s %10s  %s", file.name, file.human_size, file.mtime.utc.strftime("%Y-%m-%d %H:%M UTC"))
       end
@@ -59,15 +67,21 @@ module MaglevSnapshots
 
     private
 
-    def default_path(images: false)
-      SnapshotFile.new_path("maglev", extension: images ? ".tar.gz" : ".json")
-    end
+    def read_snapshot(file:, name:)
+      if file.present? && name.present?
+        raise Error, "Give FILE or NAME, not both"
+      elsif name.present?
+        stored = SnapshotFile.find(name)
+        stored.snapshot || raise(InvalidSnapshot, stored.error)
+      elsif file.present?
+        raise Error, "No such file: #{file}" unless File.file?(file)
 
-    def require_file(file)
-      raise Error, "Give the snapshot file: FILE=path/to/snapshot.json" if file.blank?
-      raise Error, "No such file: #{file}" unless File.file?(file)
-
-      file
+        Snapshot.read(file)
+      else
+        raise Error, "Give the snapshot: NAME=<a name from maglev_snapshots:list> or FILE=path/to/snapshot.json"
+      end
+    rescue ActiveRecord::RecordNotFound
+      raise Error, "No snapshot named #{name.inspect} in #{SnapshotFile.location} (see bin/rails maglev_snapshots:list)"
     end
 
     def describe(snapshot, io)

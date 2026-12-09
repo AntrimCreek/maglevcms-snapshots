@@ -13,12 +13,21 @@ class ActiveSupport::TestCase
   setup do
     @snapshots_dir = Pathname(Dir.mktmpdir("maglev_snapshots"))
     @previous_snapshots_dir = MaglevSnapshots.config.instance_variable_get(:@directory)
+    @previous_store = MaglevSnapshots.config.store
+    @previous_service = MaglevSnapshots.config.service
     MaglevSnapshots.config.directory = @snapshots_dir
   end
 
   teardown do
     MaglevSnapshots.config.directory = @previous_snapshots_dir
+    MaglevSnapshots.config.store = @previous_store
+    MaglevSnapshots.config.service = @previous_service
     FileUtils.rm_rf(@snapshots_dir)
+  end
+
+  # For a test class whose snapshots are kept in Active Storage (config.store)
+  def self.keep_snapshots_in_active_storage
+    setup { MaglevSnapshots.config.store = :active_storage }
   end
 
   private

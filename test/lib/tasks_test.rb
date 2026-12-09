@@ -6,11 +6,12 @@ class TasksTest < ActiveSupport::TestCase
     @io = StringIO.new
   end
 
-  test "export writes a timestamped snapshot to the snapshots directory" do
-    path = MaglevSnapshots::Tasks.export(io: @io)
+  test "export keeps a timestamped snapshot in the snapshots directory" do
+    file = MaglevSnapshots::Tasks.export(io: @io)
 
-    assert_equal @snapshots_dir, path.dirname
-    assert_match(/\Amaglev-\d{8}-\d{6}\.json\z/, path.basename.to_s)
+    assert_equal @snapshots_dir, file.path.dirname
+    assert_match(/\Amaglev-\d{8}-\d{6}\.json\z/, file.name)
+    assert_match "Saved #{file.name} to #{@snapshots_dir}", @io.string
     assert_match "maglev: 1 maglev_sites, 2 maglev_pages", @io.string
   end
 
@@ -21,7 +22,7 @@ class TasksTest < ActiveSupport::TestCase
   end
 
   test "check describes the snapshot and reports problems" do
-    path = MaglevSnapshots::Tasks.export(io: StringIO.new)
+    path = MaglevSnapshots::Tasks.export(io: StringIO.new).path
     assert MaglevSnapshots::Tasks.check(file: path.to_s, io: @io)
     assert_match "theme theme", @io.string
 
@@ -34,19 +35,28 @@ class TasksTest < ActiveSupport::TestCase
 
   test "import replaces the content and reports the backup" do
     original = maglev_content
-    path = MaglevSnapshots::Tasks.export(io: StringIO.new)
+    path = MaglevSnapshots::Tasks.export(io: StringIO.new).path
     Maglev::Site.first.update!(name: "Changed")
 
     result = MaglevSnapshots::Tasks.import(file: path.to_s, io: @io)
     assert_equal original, maglev_content
-    assert_match "Saved the previous content to #{result.backup_path}", @io.string
+    assert_match "Saved the previous content as #{result.backup.name} (#{@snapshots_dir})", @io.string
     assert_match "Imported:", @io.string
   end
 
-  test "import asks for confirmation in production" do
-    path = MaglevSnapshots::Tasks.export(io: StringIO.new)
+  test "check and import take a kept snapshot by its NAME" do
+    file = MaglevSnapshots::Tasks.export(io: StringIO.new)
     Maglev::Site.first.update!(name: "Changed")
-    production = { file: path.to_s, require_confirmation: true, io: @io }
+
+    assert MaglevSnapshots::Tasks.check(name: file.name, io: @io)
+    MaglevSnapshots::Tasks.import(name: file.name, io: @io)
+    assert_equal "Default", Maglev::Site.first.name
+  end
+
+  test "import asks for confirmation in production" do
+    file = MaglevSnapshots::Tasks.export(io: StringIO.new)
+    Maglev::Site.first.update!(name: "Changed")
+    production = { name: file.name, require_confirmation: true, io: @io }
 
     error = assert_raises(MaglevSnapshots::Error) { MaglevSnapshots::Tasks.import(**production) }
     assert_match "CONFIRM=1", error.message
@@ -56,9 +66,11 @@ class TasksTest < ActiveSupport::TestCase
     assert_equal "Default", Maglev::Site.first.name
   end
 
-  test "complains about a missing FILE" do
-    assert_raises(MaglevSnapshots::Error, match: /FILE=/) { MaglevSnapshots::Tasks.import(file: nil, io: @io) }
+  test "complains about a missing NAME or FILE" do
+    assert_raises(MaglevSnapshots::Error, match: /NAME=.*FILE=/) { MaglevSnapshots::Tasks.import(file: nil, io: @io) }
     assert_raises(MaglevSnapshots::Error, match: /No such file/) { MaglevSnapshots::Tasks.check(file: "nope.json", io: @io) }
+    assert_raises(MaglevSnapshots::Error, match: /No snapshot named "nope.json"/) { MaglevSnapshots::Tasks.check(name: "nope.json", io: @io) }
+    assert_raises(MaglevSnapshots::Error, match: /not both/) { MaglevSnapshots::Tasks.check(name: "a.json", file: "a.json", io: @io) }
   end
 
   test "lists snapshots, newest first" do

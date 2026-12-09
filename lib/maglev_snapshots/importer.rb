@@ -12,11 +12,17 @@ module MaglevSnapshots
   #
   # rewrite: replaces text in every string value (image and link URLs, mostly)
   # force: imports even when #problems finds the snapshot doesn't fit (e.g. missing section types)
-  # backup: exports the current content first (default: config.backup_before_import), see Result#backup_path
+  # backup: exports the current content first (default: config.backup_before_import), see Result#backup
   class Importer
     BATCH_SIZE = 500
 
-    Result = Struct.new(:counts, :warnings, :backup_path, keyword_init: true)
+    # backup: the SnapshotFile of the content saved before the import, if any
+    Result = Struct.new(:counts, :warnings, :backup, keyword_init: true) do
+      # The backup's file, when snapshots are kept on disk
+      def backup_path
+        backup&.path
+      end
+    end
 
     def initialize(snapshot, rewrite: {}, force: false, backup: MaglevSnapshots.config.backup_before_import,
                    components: MaglevSnapshots.components)
@@ -85,7 +91,7 @@ module MaglevSnapshots
       problems = self.problems
       raise IncompatibleSnapshot, problems if problems.any? && !@force
 
-      backup_path = write_backup if @backup
+      backup = write_backup if @backup
       blob_ids = upload_files
       ActiveRecord::Base.transaction do
         tables = []
@@ -97,7 +103,7 @@ module MaglevSnapshots
       reset_primary_key_sequences
       imported_components.each { |component| component.after_import&.call }
 
-      Result.new(counts: current_counts, warnings: warnings, backup_path: backup_path)
+      Result.new(counts: current_counts, warnings: warnings, backup:)
     end
 
     # The row counts of the tables the import replaces, as they are now:
@@ -169,9 +175,9 @@ module MaglevSnapshots
     def write_backup
       images = imported_components.any?(&:attachment?)
       snapshot = Exporter.new(components: @components, images:).call
-      path = snapshot.write(SnapshotFile.new_path("pre-import", extension: snapshot.files? ? ".tar.gz" : ".json"))
+      backup = SnapshotFile.save(snapshot, "pre-import")
       SnapshotFile.prune_backups
-      path
+      backup
     end
 
     # The snapshot's files this import restores (those of the components with an attachment

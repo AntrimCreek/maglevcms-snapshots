@@ -2,7 +2,7 @@ module MaglevSnapshots
   module Editor
     # The Snapshots screens, inside the Maglev editor: its layout, authentication
     # (Maglev.config.is_authenticated) and current locale/page context come with the parent.
-    # Snapshots are the files in config.directory, whoever made them (these screens, the rake
+    # Snapshots are those the gem keeps (config.store), whoever made them (these screens, the rake
     # tasks, or an import's automatic backup).
     class SnapshotsController < ::Maglev::Editor::BaseController
       before_action :set_snapshot_file, only: %i[download restore_form restore destroy]
@@ -18,16 +18,23 @@ module MaglevSnapshots
 
       # POST [images=1]: saves the content as it is now, with the image library if asked
       def create
-        snapshot = MaglevSnapshots.export(images: params[:images] == "1")
-        path = snapshot.write(SnapshotFile.new_path("maglev", extension: snapshot.files? ? ".tar.gz" : ".json"))
-        redirect_to index_path, notice: flash_t(:created, name: path.basename.to_s), status: :see_other
+        file = SnapshotFile.save(MaglevSnapshots.export(images: params[:images] == "1"), "maglev")
+        redirect_to index_path, notice: flash_t(:created, name: file.name), status: :see_other
       rescue MaglevSnapshots::Error => e
         redirect_to index_path, alert: e.message, status: :see_other
       end
 
+      # A file on disk is sent as is; one in Active Storage is streamed through, so it's only
+      # ever served to editors
       def download
-        type = @snapshot_file.name.end_with?(".gz") ? "application/gzip" : "application/json"
-        send_file @snapshot_file.path, filename: @snapshot_file.name, type:
+        file = @snapshot_file
+        return send_file(file.path, filename: file.name, type: file.content_type) if file.path
+
+        headers["Content-Type"] = file.content_type
+        headers["Content-Disposition"] = ActionDispatch::Http::ContentDisposition.format(disposition: "attachment", filename: file.name)
+        headers["Content-Length"] = file.size.to_s
+        blob = file.blob
+        self.response_body = Enumerator.new { |body| blob.download { |chunk| body << chunk } }
       end
 
       def upload_form
@@ -57,7 +64,7 @@ module MaglevSnapshots
         end
 
         result = @importer.call
-        notice = flash_t(:restored, name: @snapshot_file.name, backup: result.backup_path.basename.to_s)
+        notice = flash_t(:restored, name: @snapshot_file.name, backup: result.backup.name)
         redirect_to restored_site_index_path, notice:, status: :see_other
       rescue IncompatibleSnapshot
         @error = t("maglev_snapshots.editor.restore.incompatible")
